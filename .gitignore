@@ -1,0 +1,5 @@
+/charts
+/backtest_results
+/data
+*.csv
+/__pycache__
