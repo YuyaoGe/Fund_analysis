@@ -17,7 +17,8 @@ class Position:
     def __init__(self):
         """初始化持仓"""
         self.shares = 0  # 持有份额
-        self.total_cost = 0  # 总成本
+        self.total_cost = 0  # 当前持仓成本（会随卖出减少）
+        self.total_invested = 0  # 累计总投入金额（只增不减）
         self.avg_cost = 0  # 平均成本
         self.transactions = []  # 交易记录
         self.realized_profit = 0  # 已实现收益
@@ -34,6 +35,7 @@ class Position:
         shares = amount / price  # 计算份额
         self.shares += shares
         self.total_cost += amount
+        self.total_invested += amount  # 累计总投入（只增不减）
         
         # 更新平均成本
         if self.shares > 0:
@@ -141,11 +143,11 @@ class Position:
         返回:
             float: 收益率（百分比）
         """
-        if self.total_cost <= 0:
+        if self.total_invested <= 0:
             return 0
         
         total_profit = self.get_total_profit(current_price)
-        return (total_profit / self.total_cost) * 100
+        return (total_profit / self.total_invested) * 100
 
 
 class StrategyBacktest:
@@ -306,7 +308,7 @@ class StrategyBacktest:
         
         # 计算最终结果
         final_price = period_data['netvalue'].iloc[-1]
-        total_invested = position.total_cost
+        total_invested = position.total_invested  # 使用累计总投入，而不是当前持仓成本
         floating_profit = position.get_floating_profit(final_price)
         realized_profit = position.realized_profit
         total_profit = realized_profit + floating_profit
@@ -416,8 +418,39 @@ def main():
     # 保存结果
     if results is not None and len(results) > 0:
         output_file = f"backtest_results_{fund_code}.csv"
-        results.to_csv(output_file, index=False, encoding='utf-8-sig')
-        print(f"\n[成功] 回测结果已保存到: {output_file}")
+        
+        column_mapping = {
+            'strategy_name': '策略代码',
+            'strategy_display': '策略名称',
+            'start_date': '开始日期',
+            'end_date': '结束日期',
+            'trading_days': '交易天数',
+            'total_invested': '累计投入(元)',
+            'realized_profit': '已实现收益(元)',
+            'floating_profit': '浮动盈亏(元)',
+            'total_profit': '总收益(元)',
+            'final_value': '最终价值(元)',
+            'return_rate': '收益率(%)',
+            'buy_count': '买入次数',
+            'sell_count': '卖出次数',
+            'final_shares': '最终持仓份额',
+            'avg_cost': '平均成本',
+            'final_price': '最终价格'
+        }
+        results_cn = results.rename(columns=column_mapping)
+        
+        # 按总收益排序（从高到低）
+        results_cn = results_cn.sort_values('总收益(元)', ascending=False)
+        
+        # 格式化所有数字列，保留两位小数
+        numeric_columns = ['累计投入(元)', '已实现收益(元)', '浮动盈亏(元)', '总收益(元)', 
+                         '最终价值(元)', '收益率(%)', '最终持仓份额', '平均成本', '最终价格']
+        for col in numeric_columns:
+            if col in results_cn.columns:
+                results_cn[col] = results_cn[col].round(2)
+        
+        results_cn.to_csv(output_file, index=False, encoding='utf-8-sig', float_format='%.2f')
+        print(f"\n[成功] 回测结果已保存到: {output_file}（按总收益排序）")
 
 
 if __name__ == "__main__":

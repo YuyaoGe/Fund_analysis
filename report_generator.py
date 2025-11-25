@@ -57,6 +57,10 @@ class ReportGenerator:
         print("开始生成分析报告...")
         print("=" * 80)
         
+        self.report_lines.append("# 基金策略回测分析报告\n")
+        self.report_lines.append(f"**生成时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        self.report_lines.append("---\n")
+        
         # 1. 基本统计分析
         self._add_section("一、基本统计分析")
         self._analyze_basic_stats()
@@ -85,9 +89,9 @@ class ReportGenerator:
         self._add_section("七、结论与建议")
         self._generate_conclusions()
         
-        # 保存文本报告
+        # 保存Markdown报告
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        report_file = os.path.join(output_dir, f"分析报告_{timestamp}.txt")
+        report_file = os.path.join(output_dir, f"分析报告_{timestamp}.md")
         
         with open(report_file, 'w', encoding='utf-8') as f:
             f.write('\n'.join(self.report_lines))
@@ -104,10 +108,8 @@ class ReportGenerator:
         return report_file
     
     def _add_section(self, title: str):
-        """添加章节标题"""
-        self.report_lines.append("\n" + "=" * 80)
-        self.report_lines.append(title)
-        self.report_lines.append("=" * 80)
+        """添加章节标题（Markdown格式）"""
+        self.report_lines.append(f"\n## {title}\n")
     
     def _add_line(self, text: str):
         """添加一行文本"""
@@ -121,7 +123,7 @@ class ReportGenerator:
         
         self._add_line(f"\n回测基金数量: {total_funds}")
         self._add_line(f"总回测次数: {total_tests}")
-        self._add_line(f"平均每基金回测次数: {avg_tests_per_fund:.1f}")
+        self._add_line(f"平均每基金回测次数: {avg_tests_per_fund:.2f}")
         
         # 投入统计
         total_invested = self.detail_results['total_invested'].sum()
@@ -163,7 +165,7 @@ class ReportGenerator:
         for i, label in enumerate(labels):
             count = len(returns[(returns > bins[i]) & (returns <= bins[i+1])])
             pct = count / len(returns) * 100
-            self._add_line(f"  {label:12s}: {count:4d} 次 ({pct:5.1f}%)")
+            self._add_line(f"  {label:12s}: {count:4d} 次 ({pct:5.2f}%)")
         
         # 胜率分析
         win_rate = (returns > 0).sum() / len(returns) * 100

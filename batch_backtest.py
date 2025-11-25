@@ -179,13 +179,53 @@ class BatchBacktest:
             # 保存详细结果（文件名包含策略名）
             timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             detail_file = os.path.join(output_dir, f"详细回测结果_{strategy_name}_{timestamp}.csv")
-            all_results_df.to_csv(detail_file, index=False, encoding='utf-8-sig')
-            print(f"\n[成功] 详细回测结果已保存到: {detail_file}")
+            
+            # 重命名列名为中文
+            column_mapping = {
+                'strategy_name': '策略代码',
+                'strategy_display': '策略名称',
+                'fund_code': '基金代码',
+                'fund_name': '基金名称',
+                'start_date': '开始日期',
+                'end_date': '结束日期',
+                'trading_days': '交易天数',
+                'total_invested': '累计投入(元)',
+                'realized_profit': '已实现收益(元)',
+                'floating_profit': '浮动盈亏(元)',
+                'total_profit': '总收益(元)',
+                'final_value': '最终价值(元)',
+                'return_rate': '收益率(%)',
+                'buy_count': '买入次数',
+                'sell_count': '卖出次数',
+                'final_shares': '最终持仓份额',
+                'avg_cost': '平均成本',
+                'final_price': '最终价格'
+            }
+            all_results_df_cn = all_results_df.rename(columns=column_mapping)
+            
+            # 按总收益排序（从高到低）
+            all_results_df_cn = all_results_df_cn.sort_values('总收益(元)', ascending=False)
+            
+            # 格式化所有数字列，保留两位小数
+            numeric_columns = ['累计投入(元)', '已实现收益(元)', '浮动盈亏(元)', '总收益(元)', 
+                             '最终价值(元)', '收益率(%)', '最终持仓份额', '平均成本', '最终价格']
+            for col in numeric_columns:
+                if col in all_results_df_cn.columns:
+                    all_results_df_cn[col] = all_results_df_cn[col].round(2)
+            
+            all_results_df_cn.to_csv(detail_file, index=False, encoding='utf-8-sig', float_format='%.2f')
+            print(f"\n[成功] 详细回测结果已保存到: {detail_file}（按总收益排序）")
             
             # 生成汇总报告
             summary = self._generate_summary(all_results_df)
             summary_file = os.path.join(output_dir, f"回测汇总_{strategy_name}_{timestamp}.csv")
-            summary.to_csv(summary_file, index=False, encoding='utf-8-sig')
+            
+            # 格式化所有数字列，保留两位小数
+            numeric_cols = summary.select_dtypes(include=['float64', 'float32']).columns
+            for col in numeric_cols:
+                summary[col] = summary[col].round(2)
+            
+            summary.to_csv(summary_file, index=False, encoding='utf-8-sig', float_format='%.2f')
             print(f"[成功] 回测汇总已保存到: {summary_file}")
             
             # 打印汇总统计
@@ -216,23 +256,44 @@ class BatchBacktest:
                 '基金代码': fund_code,
                 '基金名称': fund_name,
                 '回测次数': len(fund_results),
+                
+                # 投入统计
                 '平均投入(元)': fund_results['total_invested'].mean(),
+                '最大投入(元)': fund_results['total_invested'].max(),
+                '最小投入(元)': fund_results['total_invested'].min(),
+                
+                # 收益率统计
                 '平均收益率(%)': fund_results['return_rate'].mean(),
                 '最高收益率(%)': fund_results['return_rate'].max(),
                 '最低收益率(%)': fund_results['return_rate'].min(),
                 '收益率标准差(%)': fund_results['return_rate'].std(),
+                '收益率中位数(%)': fund_results['return_rate'].median(),
                 '胜率(%)': (fund_results['return_rate'] > 0).sum() / len(fund_results) * 100,
+                
                 '平均总收益(元)': fund_results['total_profit'].mean(),
+                '最高总收益(元)': fund_results['total_profit'].max(),
+                '最低总收益(元)': fund_results['total_profit'].min(),
+                
                 '平均已实现收益(元)': fund_results['realized_profit'].mean(),
+                '最高已实现收益(元)': fund_results['realized_profit'].max(),
+                '最低已实现收益(元)': fund_results['realized_profit'].min(),
+                
                 '平均浮动盈亏(元)': fund_results['floating_profit'].mean(),
+                '最高浮动盈亏(元)': fund_results['floating_profit'].max(),
+                '最低浮动盈亏(元)': fund_results['floating_profit'].min(),
+                
                 '平均买入次数': fund_results['buy_count'].mean(),
-                '平均卖出次数': fund_results['sell_count'].mean()
+                '最多买入次数': fund_results['buy_count'].max(),
+                '最少买入次数': fund_results['buy_count'].min(),
+                '平均卖出次数': fund_results['sell_count'].mean(),
+                '最多卖出次数': fund_results['sell_count'].max(),
+                '最少卖出次数': fund_results['sell_count'].min(),
             })
         
         summary_df = pd.DataFrame(summary_data)
         
         # 按平均收益率排序
-        summary_df = summary_df.sort_values('平均收益率(%)', ascending=False)
+        summary_df = summary_df.sort_values('平均总收益(元)', ascending=False)
         
         return summary_df
     
@@ -252,16 +313,26 @@ class BatchBacktest:
         if len(summary) > 0:
             print(f"\n整体统计:")
             print(f"  平均收益率: {summary['平均收益率(%)'].mean():.2f}%")
-            print(f"  收益率中位数: {summary['平均收益率(%)'].median():.2f}%")
-            print(f"  最佳基金: {summary.iloc[0]['基金代码']} ({summary.iloc[0]['基金名称']}) - {summary.iloc[0]['平均收益率(%)']:.2f}%")
-            print(f"  最差基金: {summary.iloc[-1]['基金代码']} ({summary.iloc[-1]['基金名称']}) - {summary.iloc[-1]['平均收益率(%)']:.2f}%")
+            print(f"  收益率中位数: {summary['收益率中位数(%)'].mean():.2f}%")
+            print(f"  全局最高收益率: {summary['最高收益率(%)'].max():.2f}%")
+            print(f"  全局最低收益率: {summary['最低收益率(%)'].min():.2f}%")
             print(f"  平均胜率: {summary['胜率(%)'].mean():.2f}%")
+            
+            print(f"\n最佳基金:")
+            best = summary.iloc[0]
+            print(f"  {best['基金代码']} ({best['基金名称']})")
+            print(f"    平均收益率: {best['平均收益率(%)']:.2f}%")
+            print(f"    收益率范围: {best['最低收益率(%)']:.2f}% ~ {best['最高收益率(%)']:.2f}%")
+            print(f"    胜率: {best['胜率(%)']:.2f}%")
             
             # 显示前5名
             print(f"\n收益率排名前5:")
-            print("-" * 80)
+            print("-" * 100)
+            print(f"  {'基金代码':<8s} {'基金名称':<30s} {'平均收益率':<10s} {'收益率范围':<25s} {'胜率':<8s}")
+            print("-" * 100)
             for i, row in summary.head(5).iterrows():
-                print(f"  {row['基金代码']:8s} {row['基金名称']:30s} {row['平均收益率(%)']:7.2f}%  胜率:{row['胜率(%)']:6.2f}%")
+                print(f"  {row['基金代码']:<8s} {row['基金名称']:<30s} {row['平均收益率(%)']:>8.2f}%  "
+                      f"{row['最低收益率(%)']:>6.2f}% ~ {row['最高收益率(%)']:>6.2f}%  {row['胜率(%)']:>6.2f}%")
         
         if self.failed_funds:
             print(f"\n失败的基金代码:")
